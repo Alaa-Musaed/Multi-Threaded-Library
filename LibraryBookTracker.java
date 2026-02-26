@@ -6,20 +6,14 @@ import java.util.stream.*;
 
 public class LibraryBookTracker {
 
-    // ─── Output format ────────────────────────────────────────────────────────
     static final String HDR_FMT   = "%-30s %-20s %-15s %5s%n";
     static final String ROW_FMT   = "%-30s %-20s %-15s %5d%n";
-    static final String SEPARATOR  = "-".repeat(73);
+    static final String SEPARATOR = "-".repeat(73);
 
-    // ─── State ────────────────────────────────────────────────────────────────
     static File       catalogFile;
     static File       logFile;
     static List<Book> books      = new ArrayList<>();
     static int        errorCount = 0;
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Entry point
-    // ═══════════════════════════════════════════════════════════════════
 
     public static void main(String[] args) {
         try {
@@ -36,18 +30,12 @@ public class LibraryBookTracker {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    // Core logic
-    // ═══════════════════════════════════════════════════════════════════
-
     static void run(String[] args) throws Exception {
 
-        // 1. Argument count check
         if (args.length < 2)
             throw new InsufficientArgumentsException(
                 "Usage: java LibraryBookTracker <catalogFile.txt> <operationArgument>");
 
-        // 2. File name validation
         String filePath = args[0];
         if (!filePath.toLowerCase().endsWith(".txt"))
             throw new InvalidFileNameException(
@@ -60,40 +48,32 @@ public class LibraryBookTracker {
 
         logFile = new File(parentDir, "errors.log");
 
-        // Auto-create missing directories and/or file
         if (!parentDir.exists())
             parentDir.mkdirs();
         if (!catalogFile.exists())
             catalogFile.createNewFile();
 
-        // 3. Read and validate catalog
-        int validRecords = readCatalog();
+        // Thread 1: FileReader - reads catalog file (args[0])
+        FileReaderTask fileTask = new FileReaderTask();
+        Thread fileThread = new Thread(fileTask, "FileReader");
+        fileThread.start();
+        System.out.println("Main: waiting for Thread 1 to finish (join)...");
+        fileThread.join(); // WAIT - Thread 1 finishes completely
 
-        // 4. Determine and execute operation
-        String op           = args[1];
-        int    resultsCount = 0;
-        int    addedCount   = 0;
+        // Thread 2: OperationAnalyzer - processes operation (args[1])
+        OperationAnalyzerTask opTask = new OperationAnalyzerTask(args[1]);
+        Thread opThread = new Thread(opTask, "OperationAnalyzer");
+        opThread.start();
+        System.out.println("Main: waiting for Thread 2 to finish (join)...");
+        opThread.join(); // WAIT - Thread 2 finishes
 
-        if (op.matches("\\d{13}")) {
-            resultsCount = searchByISBN(op);
-        } else if (op.split(":").length == 4) {
-            addedCount = addBook(op);
-        } else {
-            resultsCount = searchByTitle(op);
-        }
-
-        // 5. Statistics
         System.out.println();
         System.out.println("=== Statistics ===");
-        System.out.printf("Valid records processed : %d%n", validRecords);
-        System.out.printf("Search results          : %d%n", resultsCount);
-        System.out.printf("Books added             : %d%n", addedCount);
+        System.out.printf("Valid records processed : %d%n", fileTask.validRecords);
+        System.out.printf("Search results          : %d%n", opTask.resultsCount);
+        System.out.printf("Books added             : %d%n", opTask.addedCount);
         System.out.printf("Errors encountered      : %d%n", errorCount);
     }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Read catalog
-    // ═══════════════════════════════════════════════════════════════════
 
     static int readCatalog() throws IOException {
         int valid = 0;
@@ -111,10 +91,6 @@ public class LibraryBookTracker {
         }
         return valid;
     }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // Operations
-    // ═══════════════════════════════════════════════════════════════════
 
     static int searchByTitle(String keyword) {
         System.out.println("\n=== Title Search: \"" + keyword + "\" ===");
@@ -178,10 +154,6 @@ public class LibraryBookTracker {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════
-    // Helpers
-    // ═══════════════════════════════════════════════════════════════════
-
     static void printHeader() {
         System.out.printf(HDR_FMT, "Title", "Author", "ISBN", "Copies");
         System.out.println(SEPARATOR);
@@ -200,10 +172,7 @@ public class LibraryBookTracker {
 
     static void logError(String offendingText, Exception e) {
         try {
-            // ✅ Fix: if logFile is null (error happened before run() set it),
-            //         fall back to errors.log in the current working directory.
             File target = (logFile != null) ? logFile : new File(".", "errors.log");
-
             String entry = String.format(
                 "[%s] INVALID: \"%s\" - %s: %s%n",
                 LocalDateTime.now(),

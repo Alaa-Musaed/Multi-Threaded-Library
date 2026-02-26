@@ -1,0 +1,4 @@
+AI Book:John Smith:1234567890123:2
+Clean Code:Robert Martin:9780132350884:3
+Design Patterns:Erich Gamma:9780201633610:2
+Java Concurrency:Brian Goetz:9780321349606:4
